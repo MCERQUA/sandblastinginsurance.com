@@ -8,10 +8,11 @@ import { FadeIn } from "@/components/animations/FadeIn";
 import { SITE } from "@/lib/site";
 import { US_STATES, QUOTE_SERVICE_TYPES, YEARS_OPTIONS, COPY } from "@/lib/content";
 import { AcordFields } from "@/components/forms/AcordFields";
-import { ACORD_FIELDS } from "@/lib/acord-fields";
+import { ACORD_FIELDS, followupPayload } from "@/lib/acord-fields";
 import { CheckCircle2, ShieldCheck, ArrowRight, Phone, Clock, Zap, MapPin } from "lucide-react";
 
 const ACORD_INITIAL: Record<string, string> = Object.fromEntries(ACORD_FIELDS.map((f) => [f.name, ""]));
+const FOLLOWUP_NAMES = new Set(ACORD_FIELDS.filter((f) => f.followup).map((f) => f.name));
 
 const WEBHOOK_URL = `https://josh.jam-bot.com/social-api/api/leads/webhook/netlify?tenant=josh&site=${SITE.domain}`;
 
@@ -45,15 +46,18 @@ export default function QuotePage() {
     if (formData["bot-field"]) return;
     setSubmitting(true);
     setError("");
+    // Optional Yes-branch follow-ups go out only when the parent is Yes and the value is non-blank; the rest posts exactly as before.
+    const payload: Record<string, string> = Object.fromEntries(Object.entries(formData).filter(([k]) => !FOLLOWUP_NAMES.has(k)));
+    Object.assign(payload, followupPayload(formData));
     try {
       let stored = false;
       try {
-        const res = await fetch(WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ form_name: "quote", source: SITE.domain, ...formData }) });
+        const res = await fetch(WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ form_name: "quote", source: SITE.domain, ...payload }) });
         // The webhook answers 200 with stored:false when it did not store the lead.
         if (res.ok) { const j = await res.json().catch(() => null); stored = !j || j.stored !== false; }
       } catch { /* fall through to Netlify Forms */ }
       if (!stored) {
-        const fb = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ "form-name": "quote", ...formData }).toString() });
+        const fb = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ "form-name": "quote", ...payload }).toString() });
         if (!fb.ok) throw new Error(String(fb.status));
       }
       setSubmitted(true);

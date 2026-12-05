@@ -1,12 +1,12 @@
 // ACORD intake extras (all OPTIONAL). Names follow the CCA canonical set; yn_/ynExplain_ from the GL donor schema.
 // Rule 7: no policy-number field is collected anywhere on this form.
-export type AcordField = { name: string; label: string; type: "text" | "number" | "date" | "select" | "textarea" | "yesno"; options?: string[]; maxLength?: number; when?: [string, string]; group: string };
+export type AcordField = { name: string; label: string; type: "text" | "number" | "date" | "select" | "textarea" | "yesno" | "multi" | "check"; options?: string[]; maxLength?: number; when?: [string, string]; group: string; followup?: boolean };
 
 const STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"];
 const YN = ["Yes", "No"];
 const f = (group: string, name: string, label: string, type: AcordField["type"] = "text", extra: Partial<AcordField> = {}): AcordField => ({ group, name, label, type, ...extra });
 
-export const ACORD_FIELDS: AcordField[] = [
+const BASE_FIELDS: AcordField[] = [
   f("Business details", "fein", "FEIN (Federal Tax ID)"),
   f("Business details", "entityType", "Business entity type", "select", { options: ["Individual", "Partnership", "Corporation", "LLC", "Joint Venture", "Not For Profit", "S Corporation", "Trust", "Other"] }),
   f("Business details", "entityTypeOther", "If other, describe entity type", "text", { when: ["entityType", "Other"] }),
@@ -156,3 +156,81 @@ export const ACORD_FIELDS: AcordField[] = [
   f("Underwriting questions", "ynExplain_promotionalSafetyClaims", "Please explain: Does the Business' Promotional Literature Make Any Representation About the Safety or Security of the Premises?", "textarea", { maxLength: 136, when: ["yn_promotionalSafetyClaims", "Yes"] }),
 ];
 
+
+// Optional follow-up details revealed ONLY when the parent Yes/No answer is Yes. No defaults; a blank is never sent (see followupPayload).
+// Names are the canonical ones map_quote_125.py reads. "multi" = checkboxes joined with ", "; "check" = one box that sends "Yes" when ticked.
+const U = "Underwriting questions";
+const fu = (name: string, label: string, parent: string, type: AcordField["type"] = "text", extra: Partial<AcordField> = {}): AcordField =>
+  ({ group: U, name, label, type, when: [parent, "Yes"], followup: true, ...extra });
+const incident = (k: string, what: string): AcordField[] => [
+  fu(`general_${k}__occurenceDate`, `Date of ${what}`, `yn_${k}`, "date"),
+  fu(`general_${k}__explanation`, `Explanation of ${what}`, `yn_${k}`, "textarea", { maxLength: 300 }),
+  fu(`general_${k}__resolution`, "How it was resolved", `yn_${k}`, "textarea", { maxLength: 300 }),
+  fu(`general_${k}__resolutionDate`, "Date resolved", `yn_${k}`, "date"),
+];
+const describe = (k: string, label: string): AcordField[] => [fu(`general_${k}__description`, label, `yn_${k}`, "textarea", { maxLength: 300 })];
+
+const FOLLOWUPS: Record<string, AcordField[]> = {
+  yn_applicantSubsidiary: [
+    fu("general_applicantSubsidiary__parentName", "Parent company name", "yn_applicantSubsidiary"),
+    fu("general_applicantSubsidiary__relationship", "Relationship to parent", "yn_applicantSubsidiary"),
+    fu("general_applicantSubsidiary__ownershipPercentage", "Ownership percentage", "yn_applicantSubsidiary"),
+  ],
+  yn_applicantHasSubsidiaries: [
+    fu("general_applicantHasSubsidiaries__subsidiaryName", "Subsidiary name", "yn_applicantHasSubsidiaries"),
+    fu("general_applicantHasSubsidiaries__relationship", "Relationship to subsidiary", "yn_applicantHasSubsidiaries"),
+    fu("general_applicantHasSubsidiaries__ownershipPercentage", "Ownership percentage", "yn_applicantHasSubsidiaries"),
+  ],
+  yn_safetyProgramsExist: [
+    fu("safetyProgramElements", "Which safety program elements are in place?", "yn_safetyProgramsExist", "multi", { options: ["Safety Manual", "Safety Position", "Monthly Meetings", "OSHA Compliance", "Other"] }),
+    fu("safetyOtherText", "Other safety program (describe)", "yn_safetyProgramsExist"),
+  ],
+  yn_exposureFlammables: describe("exposureFlammables", "Describe the exposure"),
+  yn_otherInsurance: [fu("general_otherInsurance__lineOfBusiness", "Line of business of the other insurance", "yn_otherInsurance")],
+  yn_coverageTerminated: [
+    fu("general_coverageTerminated__nonPayment", "Terminated for non-payment", "yn_coverageTerminated", "check"),
+    fu("general_coverageTerminated__nonRenewal", "Non-renewed", "yn_coverageTerminated", "check"),
+    fu("general_coverageTerminated__agentStopRepresenting", "Agent stopped representing the applicant", "yn_coverageTerminated", "check"),
+    fu("general_coverageTerminated__underwriting", "Terminated for underwriting reasons", "yn_coverageTerminated", "check"),
+    fu("general_coverageTerminated__conditionCorrected", "A condition was corrected", "yn_coverageTerminated", "check"),
+    fu("general_coverageTerminated__conditionCorrectedDescription", "Describe the condition corrected", "yn_coverageTerminated", "textarea", { maxLength: 300 }),
+  ],
+  yn_pastAllegations: describe("pastAllegations", "Describe the allegations"),
+  yn_indictedOrConvicted: describe("indictedOrConvicted", "Describe the indictment or conviction"),
+  yn_safetyViolations: incident("safetyViolations", "violation"),
+  yn_negativeFinancialAction: incident("negativeFinancialAction", "financial action"),
+  yn_judgementOrLien: incident("judgementOrLien", "judgement or lien"),
+  yn_businessInTrust: [fu("general_businessInTrust__name", "Name of the trust", "yn_businessInTrust")],
+  yn_otherVentures: describe("otherVentures", "Describe the other ventures"),
+  yn_possessDrones: describe("possessDrones", "Describe the drones"),
+  yn_hireDroneOperators: describe("hireDroneOperators", "Describe the drone operators hired"),
+  yn_athleticTeams: [
+    fu("athleticSportDescription", "Sport", "yn_athleticTeams"),
+    fu("athleticContactSport", "Is it a contact sport?", "yn_athleticTeams", "select", { options: YN }),
+    fu("athleticSponsorshipExtent", "Extent of sponsorship", "yn_athleticTeams"),
+    fu("athleticTeamAgeGroup", "Age group", "yn_athleticTeams", "select", { options: ["12 and Under", "13 Through 18", "Over 18"] }),
+  ],
+  yn_swimmingPool: [
+    fu("poolConstruction", "Pool construction", "yn_swimmingPool", "select", { options: ["Above Ground", "In Ground"] }),
+    fu("poolSafetyFeatures", "Pool safety features", "yn_swimmingPool", "multi", { options: ["Approved Fence", "Limited Access", "Diving Board", "Slide", "Life Guard"] }),
+  ],
+  yn_rentOrLoanEquipment: [
+    fu("rentEquipmentTypes", "Types of equipment rented or loaned", "yn_rentOrLoanEquipment", "multi", { options: ["Small Tools", "Large Equipment"] }),
+    fu("rentEquipmentInstructionGiven", "Is instruction given on the equipment?", "yn_rentOrLoanEquipment", "select", { options: YN }),
+  ],
+  yn_leaseEmployees: [fu("leaseEmployeesWorkersCompCarried", "Is workers compensation carried on the leased employees?", "yn_leaseEmployees", "select", { options: YN })],
+};
+
+// Each follow-up sits right after its parent question.
+export const ACORD_FIELDS: AcordField[] = BASE_FIELDS.flatMap((x) => [x, ...(FOLLOWUPS[x.name] ?? [])]);
+
+// Follow-up values to send: only while the parent answer is Yes and the value is non-blank. Everything else posts as before.
+export function followupPayload(values: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const x of ACORD_FIELDS) {
+    if (!x.followup || !x.when) continue;
+    const v = (values[x.name] ?? "").trim();
+    if (values[x.when[0]] === x.when[1] && v) out[x.name] = v;
+  }
+  return out;
+}

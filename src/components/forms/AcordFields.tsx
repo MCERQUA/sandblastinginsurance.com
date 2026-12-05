@@ -24,6 +24,26 @@ function Control({ f, value, onChange }: { f: AcordField; value: string; onChang
       </div>
     );
   }
+  if (f.type === "check") {
+    return (
+      <label className="inline-flex items-center gap-2 text-sm">
+        <input type="checkbox" name={f.name} value="Yes" checked={value === "Yes"} onChange={(e) => onChange(e.target.checked ? "Yes" : "")} /> {f.label}
+      </label>
+    );
+  }
+  if (f.type === "multi") {
+    const opts = f.options ?? [];
+    const picked = value ? value.split(", ") : [];
+    return (
+      <div className="flex flex-wrap gap-x-5 gap-y-1" role="group" aria-label={f.label}>
+        {opts.map((o) => (
+          <label key={o} className="inline-flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={picked.includes(o)} onChange={(e) => onChange(opts.filter((x) => (x === o ? e.target.checked : picked.includes(x))).join(", "))} /> {o}
+          </label>
+        ))}
+      </div>
+    );
+  }
   if (f.type === "select") {
     return (
       <select id={id} name={f.name} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
@@ -49,7 +69,7 @@ export function AcordFields({ values, onChange }: Props) {
           <legend className="text-sm font-heading font-extrabold text-espresso mb-2">{g}</legend>
           {ACORD_FIELDS.filter((f) => f.group === g && (!f.when || values[f.when[0]] === f.when[1])).map((f) => (
             <div key={f.name}>
-              <label htmlFor={f.type === "yesno" ? undefined : `acord-${f.name}`} className={labelClass}>{f.label}</label>
+              {f.type !== "check" && <label htmlFor={f.type === "yesno" || f.type === "multi" ? undefined : `acord-${f.name}`} className={labelClass}>{f.label}</label>}
               <Control f={f} value={values[f.name] ?? ""} onChange={(v) => onChange(f.name, v)} />
             </div>
           ))}
